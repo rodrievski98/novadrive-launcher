@@ -119,6 +119,8 @@ object MediaRepo {
         if (c.playbackState?.state == PlaybackState.STATE_PLAYING) c.transportControls.pause() else c.transportControls.play()
     }
 
+    fun seekTo(ms: Long) { controller?.transportControls?.seekTo(ms.coerceAtLeast(0)) }
+
     fun next() { controller?.transportControls?.skipToNext() }
     fun prev() { controller?.transportControls?.skipToPrevious() }
 }

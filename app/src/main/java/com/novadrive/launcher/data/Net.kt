@@ -31,6 +31,35 @@ object Http {
     }
 
     fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
+
+    data class Resp(val code: Int, val body: String)
+
+    /** Petición genérica: método, encabezados y cuerpo opcional. */
+    fun request(method: String, url: String, headers: Map<String, String> = emptyMap(), body: String? = null,
+                contentType: String = "application/json"): Resp = try {
+        val c = URL(url).openConnection() as HttpURLConnection
+        c.requestMethod = method
+        c.connectTimeout = 10000
+        c.readTimeout = 10000
+        c.setRequestProperty("User-Agent", "NovaDrive Launcher 1.1 (https://github.com/rodrievski98/novadrive-launcher)")
+        headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
+        if (body != null) {
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", contentType)
+            c.outputStream.use { it.write(body.toByteArray()) }
+        } else if (method == "PUT" || method == "POST") {
+            c.doOutput = true
+            c.setRequestProperty("Content-Length", "0")
+            c.outputStream.use { }
+        }
+        val code = c.responseCode
+        val stream = if (code in 200..299) c.inputStream else c.errorStream
+        Resp(code, stream?.bufferedReader()?.use { it.readText() }.orEmpty())
+    } catch (e: Exception) {
+        Resp(-1, e.message.orEmpty())
+    }
+
+    fun form(vararg pairs: Pair<String, String>): String = pairs.joinToString("&") { "${enc(it.first)}=${enc(it.second)}" }
 }
 
 // ---------------- Clima (Open-Meteo, gratis y sin clave) ----------------

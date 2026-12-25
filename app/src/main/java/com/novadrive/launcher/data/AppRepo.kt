@@ -90,6 +90,17 @@ object AppRepo {
         }
     }
 
+    /** Navegar con Waze a unas coordenadas. */
+    fun wazeTo(ctx: Context, lat: Double, lon: Double) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("waze://?ll=$lat,$lon&navigate=yes"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            ctx.startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            openStore(ctx, WAZE)
+        }
+    }
+
     fun open(ctx: Context, intent: Intent) {
         try {
             ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

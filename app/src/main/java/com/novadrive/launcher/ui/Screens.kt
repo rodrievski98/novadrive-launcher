@@ -68,89 +68,7 @@ import java.util.Calendar
 import java.util.Locale
 import kotlin.math.max
 
-enum class Screen { Home, Music, Avisos, MiAuto, Apps, Settings }
-
-// ---------------------------------------------------------------- Música
-
-@Composable
-fun MusicScreen(onBack: () -> Unit) {
-    val ctx = LocalContext.current
-    val np by MediaRepo.now.collectAsState()
-    val lines by LyricsRepo.lines.collectAsState()
-    val status by LyricsRepo.status.collectAsState()
-    val pos = livePosition(np)
-    LaunchedEffect(np?.title, np?.artist) {
-        val n = np
-        if (n != null) LyricsRepo.load(n.title, n.artist, n.durationMs)
-    }
-    Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        ScreenHeader("Ahora suena", onBack) {
-            Pill("Abrir Spotify", Modifier.height(48.dp), bg = C.Card, fg = C.Text2, fontSize = 15.sp) {
-                AppRepo.launchOrStore(ctx, np?.pkg ?: AppRepo.SPOTIFY)
-            }
-        }
-        Row(Modifier.fillMaxWidth().clip(R24).background(C.Card).padding(22.dp)) {
-            AlbumArt(np, 200.dp)
-            Spacer(Modifier.width(22.dp))
-            Column(Modifier.weight(1f).height(200.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                Column {
-                    Text(np?.title ?: "Nada sonando", color = C.Text, fontSize = 24.sp, fontWeight = FontWeight.SemiBold,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    val sub = listOfNotNull(np?.artist, np?.album).filter { it.isNotBlank() }.joinToString(" · ")
-                    Text(sub.ifBlank { "Abre Spotify y pon una canción" }, color = C.Muted, fontSize = 16.sp, maxLines = 1,
-                        overflow = TextOverflow.Ellipsis)
-                }
-                Column {
-                    ProgressBar(pos, np?.durationMs ?: 0L)
-                    Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${fmtTime(pos)} / ${fmtTime(np?.durationMs ?: 0L)}", color = C.Muted, fontSize = 13.sp)
-                        Spacer(Modifier.weight(1f))
-                        Controls()
-                    }
-                }
-            }
-        }
-        Column(Modifier.fillMaxWidth().weight(1f).clip(R24).background(C.Card).padding(24.dp)) {
-            Label("LETRA")
-            Spacer(Modifier.height(12.dp))
-            val l = lines ?: emptyList()
-            if (np == null || l.isEmpty()) {
-                Text(
-                    when {
-                        np == null -> "Pon música para ver la letra."
-                        status == "loading" -> "Buscando la letra…"
-                        else -> "Letra no disponible para esta canción."
-                    },
-                    color = C.Muted, fontSize = 18.sp,
-                )
-            } else {
-                val idx = currentIndex(l, pos)
-                val state = rememberLazyListState()
-                LaunchedEffect(idx) { if (idx >= 0) state.animateScrollToItem(max(0, idx - 2)) }
-                LazyColumn(state = state, verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    itemsIndexed(l) { i, line ->
-                        val current = i == idx
-                        Text(
-                            line.text.ifBlank { "♪" },
-                            color = when {
-                                current -> C.Text
-                                i < idx -> C.Dim
-                                else -> C.Muted
-                            },
-                            fontSize = if (current) 28.sp else 21.sp,
-                            fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
-                            lineHeight = if (current) 34.sp else 27.sp,
-                        )
-                    }
-                }
-            }
-        }
-        Text(
-            "Próxima versión: tus playlists, radios y artistas de Spotify aquí mismo.",
-            color = C.Dim, fontSize = 13.sp,
-        )
-    }
-}
+enum class Screen { Home, Music, Avisos, MiAuto, Apps, Settings, Sound, Destino }
 
 // ---------------------------------------------------------------- Avisos
 
@@ -454,9 +372,16 @@ fun AppsScreen(title: String, onBack: () -> Unit, onPick: ((String) -> Unit)?) {
 // ---------------------------------------------------------------- Ajustes
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit, pickPhoto: () -> Unit, askLocation: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, pickPhoto: () -> Unit, askLocation: () -> Unit, openMiAuto: () -> Unit) {
     val ctx = LocalContext.current
     val notifAccess by NotifRepo.access.collectAsState()
+    val spLogged by com.novadrive.launcher.data.SpotifyRepo.loggedIn.collectAsState()
+    var tick by remember { mutableStateOf(0) }
+    val canBubble = remember(tick) { com.novadrive.launcher.service.Bubble.canShow(ctx) }
+    val canSecure = remember(tick) {
+        ctx.checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+    var hideBar by remember { mutableStateOf(SystemBars.isHidden(ctx)) }
     LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { ScreenHeader("Ajustes", onBack) }
         item { Label("PERMISOS") }
@@ -466,8 +391,23 @@ fun SettingsScreen(onBack: () -> Unit, pickPhoto: () -> Unit, askLocation: () ->
                 "Necesario para ver tu música, la letra y tus avisos.",
             ) { AppRepo.openSettings(ctx, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }
         }
-        item { InfoCard("Ubicación", "Para el clima y los kilómetros del día.", askLocation) }
+        item { InfoCard("Ubicación", "Para el mapa, el clima y los kilómetros del día.", askLocation) }
+        item {
+            InfoCard(
+                if (canBubble) "Botón flotante: activo" else "Botón flotante: falta permiso",
+                "Muestra un botón para regresar a NovaDrive cuando estás en Waze u otra app. Toca para dar el permiso \"Mostrar sobre otras apps\".",
+            ) {
+                AppRepo.open(ctx, android.content.Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    android.net.Uri.parse("package:" + ctx.packageName)))
+                tick++
+            }
+        }
         item { Label("PANTALLA") }
+        item {
+            if (canSecure) SwitchRow("Ocultar barras de la radio", "Desliza desde abajo para mostrarlas un momento", hideBar) {
+                SystemBars.setHidden(ctx, it); hideBar = it
+            } else InfoCard("Ocultar barras de la radio", "Requiere un permiso especial que se da una sola vez con una computadora. Te guiamos en el chat.") {}
+        }
         item { SwitchRow("Abrir Waze al encender", "Waze se abre solo cuando arranca la radio", Store.autoWaze.value) { Store.setAutoWaze(it) } }
         item { SwitchRow("Modo manejo", "Leer mensajes en voz alta", Store.driveMode.value) { Store.setDriveMode(it) } }
         item {
@@ -486,10 +426,31 @@ fun SettingsScreen(onBack: () -> Unit, pickPhoto: () -> Unit, askLocation: () ->
                 }
             }
         }
-        item { InfoCard("Foto del auto", "Elige una foto de tu Cruze de la galería.", pickPhoto) }
+        item { Label("MI AUTO Y CUENTAS") }
+        item { InfoCard("Mi auto", "Seguro, verificación, tenencia y mantenimiento.", openMiAuto) }
+        item {
+            InfoCard(if (spLogged) "Spotify: conectado" else "Spotify: sin conectar",
+                if (spLogged) "Toca para cerrar sesión." else "Conéctalo desde Música → Biblioteca.") {
+                if (spLogged) com.novadrive.launcher.data.SpotifyRepo.logout()
+            }
+        }
         item { InfoCard("Ajustes de Android", "Wi-Fi, Bluetooth, sonido y más.") { AppRepo.openSettings(ctx, Settings.ACTION_SETTINGS) } }
         item { InfoCard("Cambiar pantalla de inicio", "Para volver al launcher de la radio.") { AppRepo.openSettings(ctx, Settings.ACTION_HOME_SETTINGS) } }
         item { Text("NovaDrive · versión ${versionName(ctx)}", color = C.Dim, fontSize = 13.sp, modifier = Modifier.padding(8.dp)) }
+    }
+}
+
+/** Oculta las barras del sistema en toda la radio (requiere permiso dado por ADB). */
+object SystemBars {
+    private const val KEY = "policy_control"
+    fun isHidden(ctx: android.content.Context): Boolean =
+        (Settings.Global.getString(ctx.contentResolver, KEY) ?: "").contains("immersive.full")
+
+    fun setHidden(ctx: android.content.Context, hide: Boolean) {
+        try {
+            Settings.Global.putString(ctx.contentResolver, KEY, if (hide) "immersive.full=*" else null)
+        } catch (e: Exception) {
+        }
     }
 }
 
