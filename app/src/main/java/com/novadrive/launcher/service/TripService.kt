@@ -4,7 +4,10 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -35,19 +38,45 @@ class TripService : Service(), LocationListener {
             .setOngoing(true)
             .build()
         startForeground(7, notif)
+        startGps()
+        // Al apagar el auto la radio apaga la pantalla: soltamos el GPS para no gastar batería.
+        val f = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        registerReceiver(screenReceiver, f)
+    }
+
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.action == Intent.ACTION_SCREEN_OFF) stopGps() else startGps()
+        }
+    }
+
+    private var gpsOn = false
+
+    private fun startGps() {
+        if (gpsOn) return
         try {
             getSystemService(LocationManager::class.java)
                 ?.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, this, Looper.getMainLooper())
+            gpsOn = true
         } catch (e: SecurityException) {
             stopSelf()
         } catch (e: IllegalArgumentException) {
         }
     }
 
+    private fun stopGps() {
+        try { getSystemService(LocationManager::class.java)?.removeUpdates(this) } catch (e: Exception) { }
+        gpsOn = false
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
-        try { getSystemService(LocationManager::class.java)?.removeUpdates(this) } catch (e: Exception) { }
+        stopGps()
+        try { unregisterReceiver(screenReceiver) } catch (e: Exception) { }
         super.onDestroy()
     }
 
