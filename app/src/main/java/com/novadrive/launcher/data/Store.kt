@@ -44,7 +44,7 @@ object Store {
     private val ready get() = ::sp.isInitialized
 
     val accent = mutableStateOf(0xFF4CC9F0L)
-    val autoWaze = mutableStateOf(true)
+    val autoWaze = mutableStateOf(false)
     val driveMode = mutableStateOf(true)
     val slots = mutableStateListOf<String>()
     val phonePkg = mutableStateOf("")
@@ -77,7 +77,7 @@ object Store {
         if (ready) return
         sp = ctx.applicationContext.getSharedPreferences("novadrive", Context.MODE_PRIVATE)
         accent.value = sp.getLong("accent", 0xFF4CC9F0L)
-        autoWaze.value = sp.getBoolean("auto_waze", true)
+        autoWaze.value = sp.getBoolean("auto_waze", false)
         driveMode.value = sp.getBoolean("drive_mode", true)
         slots.clear()
         for (i in 0 until 8) {

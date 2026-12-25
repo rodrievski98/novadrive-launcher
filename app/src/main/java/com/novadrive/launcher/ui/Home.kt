@@ -94,10 +94,10 @@ private fun Header(onSettings: () -> Unit) {
     val w by WeatherRepo.state.collectAsState()
     val time = SimpleDateFormat("HH:mm", MX).format(now)
     val date = SimpleDateFormat("EEEE, d 'de' MMMM", MX).format(now).replaceFirstChar { it.uppercase() }
-    Row(Modifier.fillMaxWidth().height(86.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(98.dp), verticalAlignment = Alignment.CenterVertically) {
         Column {
-            Text(time, color = C.Text, fontSize = 66.sp, fontWeight = FontWeight.Medium, letterSpacing = (-2).sp, lineHeight = 66.sp)
-            Text(date, color = C.Muted, fontSize = 16.sp)
+            Text(time, color = C.Text, fontSize = 62.sp, fontWeight = FontWeight.Medium, letterSpacing = (-2).sp, lineHeight = 66.sp)
+            Text(date, color = C.Muted, fontSize = 16.sp, lineHeight = 20.sp)
         }
         Spacer(Modifier.weight(1f))
         w?.let { weather ->

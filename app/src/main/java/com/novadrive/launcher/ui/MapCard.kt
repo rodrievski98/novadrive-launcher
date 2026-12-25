@@ -92,6 +92,7 @@ private class MapHolder(private val ctx: Context) {
         cfg.osmdroidTileCache = File(ctx.cacheDir, "tiles")
         cfg.tileFileSystemCacheMaxBytes = 300L * 1024 * 1024
         cfg.tileFileSystemCacheTrimBytes = 250L * 1024 * 1024
+        cfg.expirationOverrideDuration = 30L * 24 * 60 * 60 * 1000 // guardar el mapa 30 días: ahorra cuota
         MapView(ctx)
     }
     private val myLoc = MyLocationNewOverlay(GpsMyLocationProvider(ctx), map)
@@ -102,7 +103,8 @@ private class MapHolder(private val ctx: Context) {
     private var destMarker: Marker? = null
 
     init {
-        map.setTileSource(UrlTiles("carto-dark", "https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png", 20))
+        // Mapa base oscuro de TomTom (CARTO ya pide llave propia).
+        map.setTileSource(UrlTiles("tt-night", "https://api.tomtom.com/map/1/tile/basic/night/{z}/{x}/{y}.png?key=${Keys.TOMTOM}", 20))
         map.setMultiTouchControls(true)
         map.zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
         map.isTilesScaledToDpi = true
@@ -268,7 +270,7 @@ fun MapCard(modifier: Modifier, onSearch: () -> Unit) {
         }
 
         Text(
-            if (Keys.TOMTOM.isBlank()) "© OpenStreetMap · CARTO" else "© OpenStreetMap · CARTO · TomTom",
+            if (Keys.TOMTOM.isBlank()) "© TomTom" else "© TomTom · OpenStreetMap",
             color = C.Dim, fontSize = 10.sp,
             modifier = Modifier.align(Alignment.BottomEnd).padding(end = 18.dp, bottom = 2.dp),
         )
