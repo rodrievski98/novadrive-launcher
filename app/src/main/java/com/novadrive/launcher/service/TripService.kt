@@ -24,6 +24,8 @@ class TripService : Service(), LocationListener {
         super.onCreate()
         Store.init(this)
         TripRepo.load()
+        com.novadrive.launcher.data.CameraRepo.appContext = applicationContext
+        NovaSound.register(this)
         val nm = getSystemService(NotificationManager::class.java)
         nm?.createNotificationChannel(NotificationChannel("trip", "Kilómetros del día", NotificationManager.IMPORTANCE_MIN))
         val notif = Notification.Builder(this, "trip")

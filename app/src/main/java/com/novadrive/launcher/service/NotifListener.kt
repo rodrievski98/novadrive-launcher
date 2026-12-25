@@ -101,6 +101,7 @@ class NotifListener : NotificationListenerService() {
         NotifRepo.access.value = true
         refresh()
         MediaRepo.start(this)
+        NovaSound.register(this)
     }
 
     override fun onListenerDisconnected() {
