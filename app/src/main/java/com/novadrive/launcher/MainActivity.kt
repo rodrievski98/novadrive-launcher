@@ -43,6 +43,14 @@ import com.novadrive.launcher.ui.HomeScreen
 import com.novadrive.launcher.ui.MiAutoScreen
 import com.novadrive.launcher.ui.MusicScreen
 import com.novadrive.launcher.ui.PHONE_SLOT
+import com.novadrive.launcher.ui.AA_SLOT
+import com.novadrive.launcher.ui.SoundScreen
+import com.novadrive.launcher.ui.DestinoScreen
+import com.novadrive.launcher.service.Bubble
+import com.novadrive.launcher.service.NovaSound
+import com.novadrive.launcher.data.SpotifyRepo
+import com.novadrive.launcher.data.CameraRepo
+import android.media.audiofx.AudioEffect
 import com.novadrive.launcher.ui.Screen
 import com.novadrive.launcher.ui.SettingsScreen
 import com.novadrive.launcher.ui.accent
@@ -55,6 +63,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private val homeSignal = mutableIntStateOf(0)
+    private val navRequest = mutableStateOf<Screen?>(null)
 
     private val locationPerm = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result.values.any { it }) startTrip()
@@ -68,12 +77,18 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Store.init(this)
         TripRepo.load()
+        SpotifyRepo.init()
+        CameraRepo.appContext = applicationContext
+        NovaSound.register(this)
+        handleIntent(intent)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideBars()
 
         setContent {
             NovaApp(
                 homeSignal = homeSignal.intValue,
+                navRequest = navRequest.value,
+                onNavHandled = { navRequest.value = null },
                 pickPhoto = { photoPicker.launch("image/*") },
                 askLocation = { requestLocation() },
             )
@@ -85,7 +100,26 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        homeSignal.intValue++
+        if (!handleIntent(intent) && intent.flags and Intent.FLAG_ACTIVITY_REORDER_TO_FRONT == 0) homeSignal.intValue++
+    }
+
+    /** Spotify u otra app pidió abrir el ecualizador: mostrar NovaSound. */
+    private fun handleIntent(i: Intent?): Boolean {
+        if (i?.action != AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL) return false
+        val session = i.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, -1)
+        if (session > 0) NovaSound.attach(session)
+        navRequest.value = Screen.Sound
+        return true
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Bubble.hide(this)
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isFinishing) Bubble.show(this)
     }
 
     override fun onResume() {
@@ -136,7 +170,13 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun NovaApp(homeSignal: Int, pickPhoto: () -> Unit, askLocation: () -> Unit) {
+private fun NovaApp(
+    homeSignal: Int,
+    navRequest: Screen?,
+    onNavHandled: () -> Unit,
+    pickPhoto: () -> Unit,
+    askLocation: () -> Unit,
+) {
     val ctx = LocalContext.current
     var screen by remember { mutableStateOf(Screen.Home) }
     var pickingSlot by remember { mutableStateOf<Int?>(null) }
@@ -144,6 +184,9 @@ private fun NovaApp(homeSignal: Int, pickPhoto: () -> Unit, askLocation: () -> U
     LaunchedEffect(homeSignal) {
         screen = Screen.Home
         pickingSlot = null
+    }
+    LaunchedEffect(navRequest) {
+        if (navRequest != null) { screen = navRequest; onNavHandled() }
     }
     LaunchedEffect(Unit) {
         while (true) {
@@ -162,19 +205,24 @@ private fun NovaApp(homeSignal: Int, pickPhoto: () -> Unit, askLocation: () -> U
             val back = { screen = Screen.Home }
             when {
                 slot != null -> AppsScreen("Elige una app", onBack = { pickingSlot = null }) { pkg ->
-                    if (slot == PHONE_SLOT) Store.setPhone(pkg) else Store.setSlot(slot, pkg)
+                    when (slot) {
+                        PHONE_SLOT -> Store.setPhone(pkg)
+                        AA_SLOT -> Store.setAa(pkg)
+                        else -> Store.setSlot(slot, pkg)
+                    }
                     pickingSlot = null
                 }
                 screen == Screen.Home -> HomeScreen(
                     nav = { screen = it },
                     pickSlot = { pickingSlot = it },
-                    pickPhoto = pickPhoto,
                 )
+                screen == Screen.Sound -> SoundScreen(back)
+                screen == Screen.Destino -> DestinoScreen(back)
                 screen == Screen.Music -> MusicScreen(back)
                 screen == Screen.Avisos -> AvisosScreen(back)
                 screen == Screen.MiAuto -> MiAutoScreen(back)
                 screen == Screen.Apps -> AppsScreen("Todas las apps", onBack = back, onPick = null)
-                screen == Screen.Settings -> SettingsScreen(back, pickPhoto, askLocation)
+                screen == Screen.Settings -> SettingsScreen(back, pickPhoto, askLocation) { screen = Screen.MiAuto }
             }
         }
     }

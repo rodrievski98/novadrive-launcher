@@ -9,6 +9,35 @@ import androidx.compose.runtime.mutableStateOf
 
 data class Mant(val id: String, val name: String, val interval: Int, val lastKm: Double)
 
+/** Ajustes de NovaSound. Niveles en milibeles (100 = 1 dB); fuerza 0..1000. */
+data class SoundCfg(
+    val on: Boolean = true,
+    val preset: String = "Envolvente",
+    val virt: Int = 800,
+    val bass: Int = 500,
+    val loud: Int = 0,
+    val eq: List<Int> = listOf(400, 150, 0, 200, 350),
+) {
+    fun encode(): String = listOf(on, preset, virt, bass, loud, eq.joinToString(",")).joinToString("|")
+
+    companion object {
+        fun decode(s: String): SoundCfg = try {
+            val p = s.split("|")
+            SoundCfg(p[0].toBoolean(), p[1], p[2].toInt(), p[3].toInt(), p[4].toInt(), p[5].split(",").map { it.toInt() })
+        } catch (e: Exception) {
+            SoundCfg()
+        }
+
+        val presets = linkedMapOf(
+            "Envolvente" to SoundCfg(preset = "Envolvente", virt = 900, bass = 450, eq = listOf(350, 100, 0, 200, 400)),
+            "Graves" to SoundCfg(preset = "Graves", virt = 500, bass = 900, eq = listOf(700, 350, 0, 0, 150)),
+            "Concierto" to SoundCfg(preset = "Concierto", virt = 1000, bass = 500, eq = listOf(400, 0, -100, 250, 450)),
+            "Voz" to SoundCfg(preset = "Voz", virt = 200, bass = 100, eq = listOf(-200, 0, 350, 300, 0)),
+            "Plano" to SoundCfg(preset = "Plano", virt = 0, bass = 0, eq = listOf(0, 0, 0, 0, 0)),
+        )
+    }
+}
+
 /** Ajustes y datos del usuario, guardados en el dispositivo. */
 object Store {
     private lateinit var sp: SharedPreferences
@@ -29,6 +58,8 @@ object Store {
     val odoBase = mutableStateOf(-1.0)
     val gpsAtBase = mutableStateOf(0.0)
     val mant = mutableStateListOf<Mant>()
+    val sound = mutableStateOf(SoundCfg())
+    val aaPkg = mutableStateOf("")
 
     val slotNames = listOf("YouTube", "Netflix", "TikTok", "Instagram", "WhatsApp", "Brave", "Bluetooth", "Radio FM")
     private val defaultSlots = listOf(
@@ -59,6 +90,9 @@ object Store {
         docs.forEach { (k, s) -> s.value = sp.getString("doc_$k", "").orEmpty() }
         odoBase.value = sp.getString("odo_base", null)?.toDoubleOrNull() ?: -1.0
         gpsAtBase.value = sp.getString("gps_at_base", null)?.toDoubleOrNull() ?: 0.0
+        sound.value = sp.getString("sound", null)?.let { SoundCfg.decode(it) } ?: SoundCfg()
+        aaPkg.value = sp.getString("aa_pkg", null)
+            ?: AppRepo.findByLabel(ctx, listOf("zlink", "carplay", "android auto")).orEmpty()
         mant.clear()
         mantDefaults.forEach { d ->
             mant.add(
@@ -94,6 +128,9 @@ object Store {
         gpsAtBase.value = gpsTotal
         sp.edit().putString("odo_base", km.toString()).putString("gps_at_base", gpsTotal.toString()).apply()
     }
+
+    fun setSound(c: SoundCfg) { sound.value = c; sp.edit().putString("sound", c.encode()).apply() }
+    fun setAa(pkg: String) { aaPkg.value = pkg; sp.edit().putString("aa_pkg", pkg).apply() }
 
     fun setMant(i: Int, m: Mant) {
         mant[i] = m

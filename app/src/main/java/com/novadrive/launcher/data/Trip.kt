@@ -13,6 +13,7 @@ object TripRepo {
     val kmToday = MutableStateFlow(0.0)
     val totalKm = MutableStateFlow(0.0)
     val lastLocation = MutableStateFlow<Location?>(null)
+    val speedKmh = MutableStateFlow(0)
 
     private var loaded = false
     private var prev: Location? = null
@@ -38,6 +39,8 @@ object TripRepo {
 
     fun onLocation(loc: Location) {
         lastLocation.value = loc
+        speedKmh.value = if (loc.hasSpeed()) Math.round(loc.speed * 3.6f) else 0
+        CameraRepo.check(loc)
         checkDay()
         if (loc.hasAccuracy() && loc.accuracy > 30f) return
         val p = prev
